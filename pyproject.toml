@@ -1,0 +1,11 @@
+[project]
+name = "agent-core"
+version = "0.1.0"
+description = "Agent loop on Gemini, through LangChain"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "croniter>=7.0.0",
+    "langchain-google-genai>=4.6.0",
+    "python-dotenv>=1.2.4",
+]
