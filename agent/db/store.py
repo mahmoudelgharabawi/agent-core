@@ -65,10 +65,6 @@ def connect():
     db.row_factory = sqlite3.Row
     db.execute("PRAGMA journal_mode=WAL")
     db.executescript(SCHEMA)
-    from agent.model.gemini import config
-    cfg = config()
-    db.execute("UPDATE timers SET model = ? WHERE model IN ('sonnet', 'haiku')", (cfg["fast"],))
-    db.execute("UPDATE timers SET model = ? WHERE model = 'opus'", (cfg["heavy"],))
     return db
 
 

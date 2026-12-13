@@ -2,7 +2,7 @@
 
 An always-on agent. You leave one process running. It waits, and when a job is due it wakes Gemini, does the work, prints the answer, and goes back to waiting. A message you type is the same kind of turn: one wake-up, then it stops.
 
-Everyday turns use `gemini-3.5-flash`. Heavy work uses `gemini-3.1-pro-preview`. Both names are in `.env` as `LLM_MODEL_FAST` and `LLM_MODEL_HEAVY`.
+Everyday turns use `gemini-3.5-flash`. Heavy work uses `gemini-3.1-pro-preview`. When either model's free-tier daily quota is finished, that call is retried on `gemini-3.5-flash-lite`. The names are in `.env` as `LLM_MODEL_FAST`, `LLM_MODEL_HEAVY`, and `LLM_MODEL_BACKUP`.
 
 ## How it works
 
@@ -11,7 +11,7 @@ Everyday turns use `gemini-3.5-flash`. Heavy work uses `gemini-3.1-pro-preview`.
 A due job starts a turn:
 
 1. The instructions in `prompts/instructions.md` are added to the system prompt. `prompts/task.md` is used only when the Task tool hands work to the heavy model.
-2. LangChain calls Gemini with the job text and the tool list.
+2. `create_agent` runs the turn. Its middleware, `ModelChoice`, picks the model before each Gemini call. A normal turn uses the light model. A Task uses the heavy model. If that model's free tier is finished, the middleware retries the call on the backup model.
 3. If the model asks for a tool, the program runs it and sends the result back. That repeats until the model answers in text, or it hits 30 rounds.
 4. The answer is printed. The conversation is stored in `run/agent.db`. The turn ends. `--watch` keeps waiting for the next job.
 
@@ -31,7 +31,7 @@ Tools the model can call:
 | create_schedule | Run a prompt on a cron schedule, in local time. |
 | list_timers, cancel_timer | Show waiting jobs, or stop one. |
 
-On the screen, `agent: Glob` means the model called that tool during the turn. The word after the colon is the tool name.
+On the screen, a green `INFO` line from `agent` such as `Glob *.md` means the model called that tool. The first word is the tool name. Warnings are yellow and errors are red. The model's answer is printed as plain text.
 
 A repeating job stays pending and its next time is counted from now, so a long sleep fires once, not once for every missed time. A one-shot job is marked fired after it runs.
 
@@ -41,11 +41,16 @@ A repeating job stays pending and its next time is counted from now, so a long s
 agent-core/
   agent/
     config/          paths.py          where files live, and which shell commands are blocked
-    turn/            loop.py           one conversation: model, tools, answer
-    model/           gemini.py         the Gemini call, through LangChain
-    tools/           local.py          the tools in the table above
+    turn/            loop.py           one conversation: open it, save it, print the answer
+                     build.py          create_agent for that conversation
+    middleware/      model.py          ModelChoice, passed to create_agent
+    model/           gemini.py         the Gemini client LangChain calls
+    tools/           normal.py         files, shell, skills, and Task
+                     mcp.py            the web, and timers: set, list, and cancel jobs
+                     access.py         which paths and shell commands are allowed
     db/              store.py          SQLite: sessions, transcripts, tasks, timers
     schedule/        jobs.py           save a job and run it when it is due
+    utils/           logger.py         colored logs for the agent and the scheduler
     __main__.py                        the command you run
   prompts/
     instructions.md                    text added to every turn
@@ -62,6 +67,7 @@ Put a Gemini API key in `.env`:
 LLM_API_KEY=your-key
 LLM_MODEL_FAST=gemini-3.5-flash
 LLM_MODEL_HEAVY=gemini-3.1-pro-preview
+LLM_MODEL_BACKUP=gemini-3.5-flash-lite
 ```
 
 A key comes from https://aistudio.google.com/apikey.

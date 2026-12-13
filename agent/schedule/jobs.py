@@ -13,6 +13,9 @@ from agent.db.store import (
     DB_TIME, add_timer, cancel_timer as cancel_row, claim_due, next_run,
     pending_schedule_count, pending_timers,
 )
+from agent.utils.logger import get_logger
+
+log = get_logger("schedule")
 
 MAX_SCHEDULES = 10
 
@@ -139,17 +142,17 @@ def run_due():
     """Run every job whose time has come. Each result is printed."""
     for job in claim_due():
         repeat = f", {job['cron']}" if job["cron"] else ""
-        print(f"schedule: job #{job['id']} fired")
+        log.info("job #%s fired", job["id"])
         text = f"A scheduled job has fired (job #{job['id']}{repeat}): {job['prompt']}"
         try:
             print(run_turn(text, job["model"]))
         except RuntimeError as error:
-            print(f"schedule: job #{job['id']} failed: {error}")
+            log.error("job #%s failed: %s", job["id"], error)
 
 
 def watch():
     """Stay running and start each job when it is due."""
-    print("schedule: watching")
+    log.info("watching")
     while True:
         run_due()
         time.sleep(1)

@@ -16,6 +16,9 @@ if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from agent.schedule import cancel_timer, create_schedule, list_timers, run_due, run_turn, set_followup, watch
+from agent.utils.logger import get_logger
+
+log = get_logger("agent")
 
 
 def parse(argv):
@@ -58,9 +61,10 @@ def main(argv):
             message = create_schedule(opts["cron"], prompt, opts["model"])
         else:
             message = set_followup(prompt, in_minutes=opts["in"], at=opts["at"], model=opts["model"])
-        print(message)
         if message.startswith("error:"):
+            log.error("%s", message)
             raise SystemExit(1)
+        log.info("%s", message)
         if not opts["watch"]:
             return
     if opts["run_due"]:

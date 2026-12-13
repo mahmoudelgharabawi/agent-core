@@ -1,7 +1,9 @@
 """The model call. LangChain talks to Gemini; the turn stays in loop.py.
 
 Everyday chat uses gemini-3.5-flash. Heavy work uses gemini-3.1-pro-preview.
-The API key and those two names live in .env (LLM_API_KEY, LLM_MODEL_FAST, LLM_MODEL_HEAVY).
+The middleware chooses gemini-3.5-flash-lite when a free-tier daily quota is
+finished. The names live in .env (LLM_API_KEY, LLM_MODEL_FAST, LLM_MODEL_HEAVY,
+LLM_MODEL_BACKUP).
 The key is a Gemini API key from https://aistudio.google.com/apikey.
 
 Gemini requires the original assistant message, including its thought signature,
@@ -27,7 +29,16 @@ from agent.config.paths import ROOT
 
 FAST_MODEL = "gemini-3.5-flash"
 HEAVY_MODEL = "gemini-3.1-pro-preview"
+BACKUP_MODEL = "gemini-3.5-flash-lite"
 _clients = {}
+
+
+class FreeTierExhausted(RuntimeError):
+    """The model's free daily quota is used up. Middleware picks the backup."""
+
+    def __init__(self, model, cause):
+        self.model = model
+        super().__init__(f"Gemini request failed: {cause}")
 
 
 def config():
@@ -43,16 +54,14 @@ def config():
         or pick("GEMINI_API_KEY"),
         "fast": pick("LLM_MODEL_FAST", pick("LLM_MODEL", FAST_MODEL)),
         "heavy": pick("LLM_MODEL_HEAVY", pick("LLM_MODEL", HEAVY_MODEL)),
+        "backup": pick("LLM_MODEL_BACKUP", BACKUP_MODEL),
     }
 
 
 def resolve(name):
     """A Gemini model id. Empty selects the fast model from .env."""
-    cfg = config()
-    if name in ("sonnet", "opus", "haiku"):
-        raise ValueError(f"use {cfg['fast']} or {cfg['heavy']}")
     if not name:
-        return cfg["fast"]
+        return config()["fast"]
     return name
 
 
@@ -174,6 +183,12 @@ def _gemini_tools(tools):
     return flat
 
 
+def _free_tier_exhausted(error):
+    """True when Google rejected the call because the free daily quota is used up."""
+    text = str(error).lower()
+    return "resource_exhausted" in text and ("free_tier" in text or "free tier" in text)
+
+
 def complete(
     messages,
     tools,
@@ -201,6 +216,8 @@ def complete(
     try:
         reply = chat.invoke(to_lc_messages(messages), timeout=timeout)
     except Exception as error:
+        if _free_tier_exhausted(error):
+            raise FreeTierExhausted(model_name, error) from error
         raise RuntimeError(f"Gemini request failed: {error}") from error
     return view_of(reply), _usage(reply)
 
