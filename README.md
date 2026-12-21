@@ -50,6 +50,7 @@ agent-core/
                      access.py         which paths and shell commands are allowed
     db/              store.py          SQLite: sessions, transcripts, tasks, timers
     schedule/        jobs.py           save a job and run it when it is due
+    channels/        telegram.py       Telegram in to events, replies out of outbox
     utils/           logger.py         colored logs for the agent and the scheduler
     __main__.py                        the command you run
   prompts/
@@ -68,6 +69,8 @@ LLM_API_KEY=your-key
 LLM_MODEL_FAST=gemini-3.5-flash
 LLM_MODEL_HEAVY=gemini-3.1-pro-preview
 LLM_MODEL_BACKUP=gemini-3.5-flash-lite
+TELEGRAM_BOT_TOKEN=
+TELEGRAM_CHAT_ID=
 ```
 
 A key comes from https://aistudio.google.com/apikey.
@@ -79,6 +82,16 @@ python agent/__main__.py --watch
 ```
 
 Leave that window open. That is the always-on agent. Set jobs from another window. Each answer is printed in the watcher window.
+
+## Telegram
+
+Leave this process open. A message to the bot is inserted into `events`. The turn's reply is inserted into `outbox`, and the same process sends it back to Telegram.
+
+```powershell
+python agent/__main__.py --telegram
+```
+
+`TELEGRAM_BOT_TOKEN` is the bot token from BotFather. Leave `TELEGRAM_CHAT_ID` empty and message the bot once: that chat is saved and later chats are ignored.
 
 ## Ask it something now
 

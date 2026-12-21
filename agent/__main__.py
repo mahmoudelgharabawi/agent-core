@@ -7,6 +7,7 @@
     python agent/__main__.py --list
     python agent/__main__.py --cancel 1
     python agent/__main__.py --watch
+    python agent/__main__.py --telegram
 """
 import sys
 from pathlib import Path
@@ -23,7 +24,8 @@ log = get_logger("agent")
 
 def parse(argv):
     opts = {"in": None, "at": None, "cron": None, "model": None,
-            "list": False, "cancel": None, "watch": False, "run_due": False}
+            "list": False, "cancel": None, "watch": False, "run_due": False,
+            "telegram": False}
     words = []
     index = 0
     flags = {"--in": "in", "--at": "at", "--cron": "cron", "--model": "model", "--cancel": "cancel"}
@@ -33,6 +35,8 @@ def parse(argv):
             opts["list"] = True
         elif arg == "--watch":
             opts["watch"] = True
+        elif arg == "--telegram":
+            opts["telegram"] = True
         elif arg == "--run-due":
             opts["run_due"] = True
         elif arg in flags:
@@ -69,6 +73,10 @@ def main(argv):
             return
     if opts["run_due"]:
         run_due()
+        return
+    if opts["telegram"]:
+        from agent.channels.telegram import serve
+        serve()
         return
     if opts["watch"]:
         watch()

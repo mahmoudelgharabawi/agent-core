@@ -85,8 +85,12 @@ def cancel_timer(timer_id):
     return f"no pending timer #{timer_id}"
 
 
-def run_turn(prompt, model=None):
-    """One turn, the same way a typed message runs."""
+def run_turn(prompt, model=None, session_id=None, outcome=None):
+    """One turn, the same way a typed message runs.
+
+    `session_id` continues an existing conversation. `outcome` receives the
+    result event, including the session id, when the caller needs it.
+    """
     import queue
     import threading
 
@@ -107,11 +111,13 @@ def run_turn(prompt, model=None):
         "model": model,
         "tools": TOOLS,
         "system": SYSTEM,
-        "session_id": None,
+        "session_id": session_id,
         "fork": False,
         "harness": False,
         "disallowed": [],
     }, inbox, emit, threading.Event()).loop()
+    if outcome is not None:
+        outcome.update(result)
     if result.get("is_error"):
         raise RuntimeError(result.get("result") or "the turn failed")
     return result.get("result") or ""
