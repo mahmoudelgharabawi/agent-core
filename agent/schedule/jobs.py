@@ -136,10 +136,13 @@ Answer everything else yourself.
 
 A scheduled job uses gemini-3.5-flash unless you pass model gemini-3.1-pro-preview.
 
-To do something later, call set_followup (once) or create_schedule (a cron \
-expression in local time, such as '0 8 * * *'). The prompt must stand on its \
-own, because that later run is a new session. list_timers shows what is waiting. \
-cancel_timer stops one.
+When the person asks to do something later, schedule it yourself. Use \
+set_followup for a one-shot time, such as in 20 minutes or at 18:00, and \
+create_schedule for a repeat, such as every day at 08:00 with cron '0 8 * * *'. \
+The prompt must stand on its own, because that later run is a new session. \
+Do not ask them to fill a form. Confirm the time in your reply. \
+If they ask what is waiting, call list_timers. If they ask to stop a job, \
+call cancel_timer.
 
 Read and write files with paths relative to your working directory."""
 

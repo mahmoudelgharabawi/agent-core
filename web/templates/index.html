@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Agento</title>
+  <link rel="icon" href="/static/agento-icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+  <aside class="sidebar" id="sidebar">
+    <div class="brand">
+      <img src="/static/agento-icon.svg" alt="Agento">
+      <div>
+        <strong>Agento</strong>
+        <span>Sessions</span>
+      </div>
+    </div>
+    <button type="button" class="new-chat" id="new-chat">New chat</button>
+    <p class="side-label">Open sessions</p>
+    <nav class="chat-list" id="chat-list" aria-label="Saved sessions"></nav>
+    <div class="side-foot">
+      <p id="watch-label">Timers on</p>
+      <p id="model-label">Model: light</p>
+      <p class="muted">Type / for commands</p>
+    </div>
+  </aside>
+
+  <section class="main">
+    <header class="top">
+      <button type="button" class="menu" id="menu" aria-label="Open sessions">Sessions</button>
+      <img class="top-icon" src="/static/agento-icon.svg" alt="">
+      <div class="top-copy">
+        <h1 id="chat-title">New chat</h1>
+        <p id="session-state">No session open</p>
+      </div>
+    </header>
+
+    <div class="thread" id="thread">
+      <div class="empty" id="empty">
+        <img src="/static/agento-icon.svg" alt="Agento">
+        <h2>How can I help?</h2>
+        <p>Ask Agento in plain language. Type / for Telegram, skills, models, and debug.</p>
+        <div class="hints">
+          <button type="button" class="hint">Remind me in 20 minutes to check the workspace.</button>
+          <button type="button" class="hint">What timers are waiting?</button>
+          <button type="button" class="hint">List the files in the workspace.</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="composer-wrap">
+      <div class="slash" id="slash" hidden></div>
+      <form class="composer" id="composer">
+        <textarea id="prompt" rows="1" placeholder="Message Agento, or type /"></textarea>
+        <button type="submit" id="send" aria-label="Send">Send</button>
+      </form>
+    </div>
+    <footer class="status-bar">
+      <span id="status-session">No session open</span>
+      <span id="status-unread">0 unread</span>
+    </footer>
+  </section>
+
+  <aside class="debug" id="debug" hidden>
+    <header>
+      <strong>Debug logs</strong>
+      <button type="button" id="debug-close">Hide</button>
+    </header>
+    <pre id="debug-log">No log lines yet.</pre>
+  </aside>
+
+  <div class="modal" id="skill-modal" hidden>
+    <form class="card" id="skill-form">
+      <h2>Add a skill</h2>
+      <label>Name <input id="skill-name" required placeholder="notes"></label>
+      <label>Description <input id="skill-desc" placeholder="What this skill is for"></label>
+      <label>Instructions <textarea id="skill-body" rows="6" required placeholder="What the agent should do"></textarea></label>
+      <p class="hint-line" id="skill-status"></p>
+      <div class="card-actions">
+        <button type="button" id="skill-cancel">Cancel</button>
+        <button type="submit">Save skill</button>
+      </div>
+    </form>
+  </div>
+  <script src="/static/app.js"></script>
+</body>
+</html>

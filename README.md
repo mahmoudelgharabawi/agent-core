@@ -2,6 +2,8 @@
 
 An always-on agent. You leave one process running. It waits, and when a job is due it wakes Gemini, does the work, prints the answer, and goes back to waiting. A message you type is the same kind of turn: one wake-up, then it stops.
 
+The easiest way to use it is the chat site in `web/`. Start it once, then talk in one conversation. Ask it to schedule something and it will. Every chat is saved in the sidebar.
+
 Everyday turns use `gemini-3.5-flash`. Heavy work uses `gemini-3.1-pro-preview`. When either model's free-tier daily quota is finished, that call is retried on `gemini-3.5-flash-lite`. The names are in `.env` as `LLM_MODEL_FAST`, `LLM_MODEL_HEAVY`, and `LLM_MODEL_BACKUP`.
 
 ## How it works
@@ -56,6 +58,11 @@ agent-core/
   prompts/
     instructions.md                    text added to every turn
     task.md                            brief for the heavy model
+  web/                                 ChatGPT-style site: one chat, saved history
+    app.py                             routes
+    runtime.py                         chat turns, saved chats, watcher, Telegram
+    templates/                         the page
+    static/                            style and browser script
   work/                                created on the first turn; the model reads and writes here
   run/agent.db                         created on the first turn; sessions and timers
 ```
@@ -78,10 +85,18 @@ A key comes from https://aistudio.google.com/apikey.
 From the project folder, with the virtual environment activated:
 
 ```powershell
+python -m web
+```
+
+Then open http://127.0.0.1:5050. You get one chat, a sidebar of saved conversations, and a timer loop that stays on. Ask in plain language, including “remind me in 20 minutes” or “what is scheduled?”. Type `/` for commands: `/debug` shows the log box, `/telegram` starts the bot, `/skills` and `/add-skill` manage skills, and `/model` picks the model.
+
+The same features are still available from the terminal. Leave this window open for the always-on agent:
+
+```powershell
 python agent/__main__.py --watch
 ```
 
-Leave that window open. That is the always-on agent. Set jobs from another window. Each answer is printed in the watcher window.
+Set jobs from another window. Each answer is printed in the watcher window.
 
 ## Telegram
 
@@ -105,6 +120,7 @@ The same thing through uv:
 
 ```powershell
 uv run python -m agent "your message"
+uv run python -m web
 ```
 
 With no message after the file, it waits and asks you to type one.

@@ -73,6 +73,13 @@ CREATE TABLE IF NOT EXISTS timers (
     status     TEXT NOT NULL DEFAULT 'pending',
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+CREATE TABLE IF NOT EXISTS chats (
+    id           TEXT PRIMARY KEY,
+    title        TEXT NOT NULL,
+    last_read_id INTEGER NOT NULL DEFAULT 0,
+    created_at   TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at   TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
 """
 _locks = {}
 
@@ -87,6 +94,9 @@ def connect():
     db.row_factory = sqlite3.Row
     db.execute("PRAGMA journal_mode=WAL")
     db.executescript(SCHEMA)
+    columns = [row[1] for row in db.execute("PRAGMA table_info(chats)")]
+    if "last_read_id" not in columns:
+        db.execute("ALTER TABLE chats ADD COLUMN last_read_id INTEGER NOT NULL DEFAULT 0")
     return db
 
 
@@ -417,5 +427,119 @@ def claim_due():
     except Exception:
         db.execute("ROLLBACK")
         raise
+    finally:
+        db.close()
+
+
+def chat_title(text):
+    """A short sidebar title from the first user message."""
+    line = " ".join((text or "").strip().split())
+    if not line:
+        return "New chat"
+    return line[:48] + ("…" if len(line) > 48 else "")
+
+
+def save_chat(chat_id, title=None):
+    """Create or touch a saved chat. The chat id is the session id."""
+    if not chat_id:
+        return None
+    db = connect()
+    try:
+        row = db.execute("SELECT id, title FROM chats WHERE id = ?", (chat_id,)).fetchone()
+        if row is None:
+            db.execute(
+                "INSERT INTO chats (id, title) VALUES (?, ?)",
+                (chat_id, title or "New chat"),
+            )
+        else:
+            next_title = title if title and row["title"] in ("", "New chat") else row["title"]
+            db.execute(
+                "UPDATE chats SET title = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+                (next_title, chat_id),
+            )
+        saved = db.execute("SELECT * FROM chats WHERE id = ?", (chat_id,)).fetchone()
+        return dict(saved)
+    finally:
+        db.close()
+
+
+def list_chats():
+    """Saved chats, newest first, with unread agent replies."""
+    db = connect()
+    try:
+        return [
+            dict(row)
+            for row in db.execute(
+                """SELECT c.id, c.title, c.created_at, c.updated_at,
+                          (SELECT count(*) FROM transcripts t
+                           WHERE t.session_id = c.id AND t.who = 'agent'
+                             AND t.id > c.last_read_id) AS unread
+                   FROM chats c
+                   ORDER BY c.updated_at DESC, c.created_at DESC"""
+            )
+        ]
+    finally:
+        db.close()
+
+
+def get_chat(chat_id):
+    if not chat_id:
+        return None
+    db = connect()
+    try:
+        row = db.execute("SELECT * FROM chats WHERE id = ?", (chat_id,)).fetchone()
+        return dict(row) if row else None
+    finally:
+        db.close()
+
+
+def mark_chat_read(chat_id):
+    """Mark every current transcript line in this chat as read."""
+    if not chat_id:
+        return
+    db = connect()
+    try:
+        row = db.execute(
+            "SELECT max(id) AS last_id FROM transcripts WHERE session_id = ?",
+            (chat_id,),
+        ).fetchone()
+        db.execute(
+            "UPDATE chats SET last_read_id = ? WHERE id = ?",
+            (row["last_id"] or 0, chat_id),
+        )
+    finally:
+        db.close()
+
+
+def chat_messages(chat_id):
+    """Plain transcript lines for one chat, oldest first."""
+    db = connect()
+    try:
+        return [
+            dict(row)
+            for row in db.execute(
+                """SELECT who, text, created_at FROM transcripts
+                   WHERE session_id = ? ORDER BY id""",
+                (chat_id,),
+            )
+        ]
+    finally:
+        db.close()
+
+
+def delete_chat(chat_id):
+    db = connect()
+    try:
+        cursor = db.execute("DELETE FROM chats WHERE id = ?", (chat_id,))
+        return cursor.rowcount > 0
+    finally:
+        db.close()
+
+
+def clear_chats():
+    """Remove every saved chat from the sidebar."""
+    db = connect()
+    try:
+        db.execute("DELETE FROM chats")
     finally:
         db.close()
