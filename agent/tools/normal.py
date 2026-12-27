@@ -237,7 +237,7 @@ def tool_task(turn, args):
     description = (args.get("description") or brief).strip()[:120]
     child = turn.spawn(description)
     try:
-        text = child.respond([brief])
+        text = child.run(brief)
     finally:
         child.finish_task()
     return text or child.error or "error: the task didn't finish"

@@ -28,6 +28,7 @@ Tools the model can call:
 | Grep | Search inside files for a text pattern. |
 | Glob | List file names that match a pattern, such as `*.md`. |
 | WebSearch, WebFetch | Search the web, or read one URL. |
+| Skill | Open a skill from `prompts/skills/` and follow its instructions. |
 | Task | A separate turn on `gemini-3.1-pro-preview`. It does not see this chat, so the brief has to be complete. |
 | set_followup | Run a prompt once, after a number of minutes or at a local time. |
 | create_schedule | Run a prompt on a cron schedule, in local time. |

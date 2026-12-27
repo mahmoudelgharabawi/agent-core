@@ -89,38 +89,30 @@ def run_turn(prompt, model=None, session_id=None, outcome=None):
     """One turn, the same way a typed message runs.
 
     `session_id` continues an existing conversation. `outcome` receives the
-    result event, including the session id, when the caller needs it.
+    session id when the caller needs it.
     """
-    import queue
-    import threading
-
     from agent.config.paths import prepare
     from agent.turn.loop import Turn
 
     prepare()
-    inbox = queue.Queue()
-    inbox.put({"type": "user", "message": {"role": "user", "content": prompt}})
-    inbox.put(None)
-    result = {}
-
-    def emit(event):
-        if event.get("type") == "result":
-            result.update(event)
-
-    Turn({
+    turn = Turn({
         "model": model,
         "tools": TOOLS,
         "system": SYSTEM,
         "session_id": session_id,
-        "fork": False,
-        "harness": False,
-        "disallowed": [],
-    }, inbox, emit, threading.Event()).loop()
+    })
+    try:
+        reply = turn.run(prompt)
+    except RuntimeError as error:
+        if outcome is not None:
+            outcome["session_id"] = turn.session_id
+            outcome["is_error"] = True
+            outcome["result"] = str(error)
+        raise
     if outcome is not None:
-        outcome.update(result)
-    if result.get("is_error"):
-        raise RuntimeError(result.get("result") or "the turn failed")
-    return result.get("result") or ""
+        outcome["session_id"] = turn.session_id
+        outcome["result"] = reply
+    return reply
 
 
 TOOLS = "Bash,Read,Edit,Write,Grep,Glob,WebSearch,WebFetch,Skill,Task,set_followup,create_schedule,list_timers,cancel_timer"

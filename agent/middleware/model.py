@@ -56,6 +56,17 @@ class ModelChoice(AgentMiddleware):
             raise RuntimeError("No LLM_API_KEY. Put a Gemini API key in .env.")
         return llm.client(name, cfg["api_key"])
 
+    def _fallback(self, picked, error):
+        backup = llm.config()["backup"]
+        if not backup or backup == picked or not llm.free_tier_exhausted(error):
+            raise error
+        if picked not in _exhausted:
+            _exhausted.add(picked)
+            log.warning("free tier finished for %s, using %s", picked, backup)
+        fallback = self._client(backup)
+        self.turn.model = _name(fallback) or backup
+        return fallback, backup
+
     def _call(self, request, handler, chosen, name):
         delay = 2
         for attempt in range(3):
@@ -75,14 +86,7 @@ class ModelChoice(AgentMiddleware):
         try:
             return self._call(request, handler, chosen, picked)
         except Exception as error:
-            backup = llm.config()["backup"]
-            if not backup or backup == picked or not llm._free_tier_exhausted(error):
-                raise
-            if picked not in _exhausted:
-                _exhausted.add(picked)
-                log.warning("free tier finished for %s, using %s", picked, backup)
-            fallback = self._client(backup)
-            self.turn.model = _name(fallback) or backup
+            fallback, backup = self._fallback(picked, error)
             return self._call(request, handler, fallback, backup)
 
     def wrap_model_call(self, request, handler):
@@ -107,12 +111,5 @@ class ModelChoice(AgentMiddleware):
         try:
             return await self._acall(request, handler, chosen, picked)
         except Exception as error:
-            backup = llm.config()["backup"]
-            if not backup or backup == picked or not llm._free_tier_exhausted(error):
-                raise
-            if picked not in _exhausted:
-                _exhausted.add(picked)
-                log.warning("free tier finished for %s, using %s", picked, backup)
-            fallback = self._client(backup)
-            self.turn.model = _name(fallback) or backup
+            fallback, backup = self._fallback(picked, error)
             return await self._acall(request, handler, fallback, backup)

@@ -1,10 +1,9 @@
 """SQLite storage for sessions, transcripts, tasks, and the inbox.
 
-`events` is the inbox: a Telegram message, a timer, or a typed line waits here
-until a turn claims it. `outbox` is the reply, waiting for the channel to send it.
+`events` is the inbox: a Telegram message waits here until a turn claims it.
+`outbox` is the reply, waiting for Telegram to send it.
 
-Same setup as the original harness database: one file, WAL, autocommit,
-rows as dicts. The file is run/agent.db.
+One file, WAL, autocommit, rows as dicts. The file is run/agent.db.
 """
 
 import json
@@ -532,14 +531,5 @@ def delete_chat(chat_id):
     try:
         cursor = db.execute("DELETE FROM chats WHERE id = ?", (chat_id,))
         return cursor.rowcount > 0
-    finally:
-        db.close()
-
-
-def clear_chats():
-    """Remove every saved chat from the sidebar."""
-    db = connect()
-    try:
-        db.execute("DELETE FROM chats")
     finally:
         db.close()

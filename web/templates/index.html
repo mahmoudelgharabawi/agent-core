@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -7,6 +8,7 @@
   <link rel="icon" href="/static/agento-icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/static/app.css">
 </head>
+
 <body>
   <aside class="sidebar" id="sidebar">
     <div class="brand">
@@ -75,7 +77,8 @@
       <h2>Add a skill</h2>
       <label>Name <input id="skill-name" required placeholder="notes"></label>
       <label>Description <input id="skill-desc" placeholder="What this skill is for"></label>
-      <label>Instructions <textarea id="skill-body" rows="6" required placeholder="What the agent should do"></textarea></label>
+      <label>Instructions <textarea id="skill-body" rows="6" required
+          placeholder="What the agent should do"></textarea></label>
       <p class="hint-line" id="skill-status"></p>
       <div class="card-actions">
         <button type="button" id="skill-cancel">Cancel</button>
@@ -85,4 +88,5 @@
   </div>
   <script src="/static/app.js"></script>
 </body>
+
 </html>

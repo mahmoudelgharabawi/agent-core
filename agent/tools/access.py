@@ -1,10 +1,7 @@
 """Path and command rules shared by the normal tools and the turn."""
 
-import json
 import os
 import re
-import urllib.error
-import urllib.request
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -22,11 +19,6 @@ def kill_proc(proc):
     if proc.poll() is not None:
         return
     proc.kill()
-
-
-def permission_rules():
-    """(deny, ask) command prefixes. `:*` means 'this command and anything after it'."""
-    return list(DENY_COMMANDS), list(ASK_COMMANDS)
 
 
 def command_matches(rule, command):
@@ -48,41 +40,14 @@ def classify_bash(command):
     it acts as the person. Reading the secrets directory never runs."""
     if "/run/agent-secrets" in command.replace("\\", "/"):
         return "deny"
-    denies, asks = permission_rules()
     parts = command_parts(command)
-    if any(command_matches(rule, part) for part in parts for rule in denies):
+    if any(command_matches(rule, part) for part in parts for rule in DENY_COMMANDS):
         return "deny"
     if "with-secrets" in command:
         return "ask"
-    if any(command_matches(rule, part) for part in parts for rule in asks):
+    if any(command_matches(rule, part) for part in parts for rule in ASK_COMMANDS):
         return "ask"
     return "allow"
-
-
-def parse_disallowed(items):
-    """'Edit(/path/**)' -> ('Edit', '/path/**'). A bare name bans the tool."""
-    rules = []
-    for item in items or []:
-        if "(" in item and item.endswith(")"):
-            name, pattern = item[:-1].split("(", 1)
-            rules.append((name, pattern))
-        else:
-            rules.append((item, None))
-    return rules
-
-
-def path_match(pattern, path):
-    def norm(value):
-        value = str(value).replace("\\", "/")
-        while "//" in value:
-            value = value.replace("//", "/")
-        return value.rstrip("/")
-
-    path, pattern = norm(path), norm(pattern)
-    if pattern.endswith("/**"):
-        root = pattern[:-3]
-        return path == root or path.startswith(root + "/")
-    return path == pattern
 
 
 def resolve(file_path):
@@ -176,35 +141,3 @@ def build_system(job):
     if "Skill" in (job.get("tools") or ""):
         parts.append(skill_text() or "")
     return "\n\n".join(part.strip() for part in parts if part and part.strip())
-
-
-def call_harness(name, arguments, timeout=360):
-    """Ask the harness over HTTP. Used when a command needs the person's approval."""
-    url = os.environ.get("HARNESS_URL", "http://127.0.0.1:8002").rstrip("/") + "/call"
-    request = urllib.request.Request(
-        url,
-        json.dumps({"name": name, "arguments": arguments}).encode(),
-        {"Content-Type": "application/json"},
-    )
-    try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:
-            data = json.load(response)
-    except urllib.error.HTTPError as error:
-        return f"error: harness returned {error.code}: {error.read().decode(errors='replace')[:300]}"
-    except OSError as error:
-        return f"error: harness unreachable ({error})"
-    if isinstance(data, dict) and data.get("error"):
-        return f"error: {data['error']}"
-    result = data.get("result") if isinstance(data, dict) else data
-    return result if isinstance(result, str) else json.dumps(result)
-
-
-def ask_approval(name, args):
-    result = call_harness("approve", {"tool_name": name, "input": args})
-    if not isinstance(result, dict):
-        return False, (
-            result if isinstance(result, str) else "The person couldn't be asked."
-        )
-    if result.get("behavior") == "allow":
-        return True, ""
-    return False, result.get("message") or "The person said no."

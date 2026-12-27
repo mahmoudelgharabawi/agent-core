@@ -143,9 +143,8 @@ function setBusy(on) {
   state.busy = on;
   const send = $("send");
   send.disabled = on;
-  send.classList.toggle("busy", on);
-  send.textContent = on ? "" : "Send";
-  send.setAttribute("aria-label", on ? "Working" : "Send");
+  send.textContent = "Send";
+  send.setAttribute("aria-label", "Send");
 }
 
 function addPending(prompt) {
@@ -314,6 +313,8 @@ function renderSlash() {
       </button>`
     )
     .join("");
+  const active = box.querySelector("button.on");
+  if (active) active.scrollIntoView({ block: "nearest" });
 }
 
 async function runSlash(id) {

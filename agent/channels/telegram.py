@@ -1,4 +1,4 @@
-"""Telegram, using the same inbox as the original project.
+"""Telegram channel.
 
 A message becomes a row in `events` (source 'telegram').
 The reply is a row in `outbox` (channel 'telegram'), and this process sends it.
