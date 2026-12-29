@@ -12,10 +12,8 @@ import uuid
 from collections import deque
 from datetime import datetime
 
-import re
-
-from agent.config.paths import PROMPTS, prepare
-from agent.db.store import (
+from agent.config import prepare
+from agent.db import (
     chat_messages,
     chat_title,
     claim_due,
@@ -25,9 +23,12 @@ from agent.db.store import (
     mark_chat_read,
     save_chat,
 )
-from agent.model import gemini as llm
-from agent.schedule.jobs import list_timers, run_turn
+from agent.llm import config as llm_config
 from agent.utils.logger import get_logger
+from agent.prompts import add_skill as save_skill
+from agent.prompts import list_skills as installed_skills
+from agent.schedule import list_timers
+from agent.turn import run_turn
 
 TURN_LOCK = threading.Lock()
 LOG_LIMIT = 200
@@ -68,7 +69,7 @@ def logs():
 
 
 def status():
-    cfg = llm.config()
+    cfg = llm_config()
     return {
         "api_key": bool(cfg["api_key"]),
         "fast": cfg["fast"],
@@ -250,39 +251,8 @@ def start_telegram():
 
 
 def list_skills():
-    rows = []
-    root = PROMPTS / "skills"
-    if not root.is_dir():
-        return rows
-    for folder in sorted(root.iterdir()):
-        path = folder / "SKILL.md"
-        if not path.is_file():
-            continue
-        description = ""
-        text = path.read_text()
-        if text.startswith("---"):
-            for line in text.split("---", 2)[1].splitlines():
-                if line.startswith("description:"):
-                    description = line.split(":", 1)[1].strip()
-        rows.append({"name": folder.name, "description": description})
-    return rows
+    return installed_skills()
 
 
 def add_skill(name, description, body):
-    slug = re.sub(r"[^a-z0-9-]+", "-", (name or "").strip().lower()).strip("-")
-    if not slug:
-        return None, "Give the skill a short name, such as notes."
-    description = (description or "").strip() or slug
-    body = (body or "").strip()
-    if not body:
-        return None, "Write the skill instructions."
-    folder = PROMPTS / "skills" / slug
-    path = folder / "SKILL.md"
-    if path.exists():
-        return None, f"A skill named {slug} already exists."
-    folder.mkdir(parents=True, exist_ok=True)
-    path.write_text(
-        f"---\nname: {slug}\ndescription: {description}\n---\n\n# {slug}\n\n{body}\n",
-        encoding="utf-8",
-    )
-    return {"name": slug, "description": description}, None
+    return save_skill(name, description, body)

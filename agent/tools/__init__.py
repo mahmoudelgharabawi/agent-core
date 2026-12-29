@@ -1,8 +1,16 @@
-"""The tool catalog. Normal tools stay on this machine. MCP tools call outside it."""
+"""Tools the model can call."""
 
-from agent.tools.mcp import MCP_TOOLS, SPECS as MCP_SPECS
-from agent.tools.normal import NORMAL_TOOLS, SPECS as NORMAL_SPECS
+from agent.tools.files import SPECS as FILE_SPECS
+from agent.tools.files import TOOLS as FILE_TOOLS
+from agent.tools.timers import SPECS as TIMER_SPECS
+from agent.tools.timers import TOOLS as TIMER_TOOLS
+from agent.tools.web import LANGCHAIN_TOOLS as WEB_LANGCHAIN_TOOLS
+from agent.tools.system_time import LANGCHAIN_TOOLS as SYSTEM_TIME_LANGCHAIN_TOOLS
 
-SPECS = {**NORMAL_SPECS, **MCP_SPECS}
+SPECS = {**FILE_SPECS, **TIMER_SPECS}
+TOOLS = {**FILE_TOOLS, **TIMER_TOOLS}
+LANGCHAIN_TOOLS = {
+    item.name: item for item in (WEB_LANGCHAIN_TOOLS + SYSTEM_TIME_LANGCHAIN_TOOLS)
+}
 
-__all__ = ["MCP_TOOLS", "NORMAL_TOOLS", "SPECS"]
+__all__ = ["SPECS", "TOOLS", "LANGCHAIN_TOOLS"]

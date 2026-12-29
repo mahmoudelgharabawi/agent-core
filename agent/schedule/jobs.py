@@ -9,10 +9,16 @@ from datetime import datetime, timedelta, timezone
 
 from croniter import croniter
 
-from agent.db.store import (
-    DB_TIME, add_timer, cancel_timer as cancel_row, claim_due, next_run,
-    pending_schedule_count, pending_timers,
+from agent.db import (
+    DB_TIME,
+    add_timer,
+    cancel_timer as cancel_row,
+    claim_due,
+    next_run,
+    pending_schedule_count,
+    pending_timers,
 )
+from agent.llm import resolve
 from agent.utils.logger import get_logger
 
 log = get_logger("schedule")
@@ -28,7 +34,6 @@ def local(utc_text):
 
 def set_followup(prompt, in_minutes=None, at=None, model=None):
     """Once, after in_minutes, or at a local time like '2026-12-12 18:00'."""
-    from agent.model.gemini import resolve
     try:
         model = resolve(model)
     except ValueError as error:
@@ -52,7 +57,6 @@ def set_followup(prompt, in_minutes=None, at=None, model=None):
 
 def create_schedule(cron, prompt, model=None):
     """Repeat prompt on a cron schedule in local time."""
-    from agent.model.gemini import resolve
     try:
         model = resolve(model)
     except ValueError as error:
@@ -85,62 +89,10 @@ def cancel_timer(timer_id):
     return f"no pending timer #{timer_id}"
 
 
-def run_turn(prompt, model=None, session_id=None, outcome=None):
-    """One turn, the same way a typed message runs.
-
-    `session_id` continues an existing conversation. `outcome` receives the
-    session id when the caller needs it.
-    """
-    from agent.config.paths import prepare
-    from agent.turn.loop import Turn
-
-    prepare()
-    turn = Turn({
-        "model": model,
-        "tools": TOOLS,
-        "system": SYSTEM,
-        "session_id": session_id,
-    })
-    try:
-        reply = turn.run(prompt)
-    except RuntimeError as error:
-        if outcome is not None:
-            outcome["session_id"] = turn.session_id
-            outcome["is_error"] = True
-            outcome["result"] = str(error)
-        raise
-    if outcome is not None:
-        outcome["session_id"] = turn.session_id
-        outcome["result"] = reply
-    return reply
-
-
-TOOLS = "Bash,Read,Edit,Write,Grep,Glob,WebSearch,WebFetch,Skill,Task,set_followup,create_schedule,list_timers,cancel_timer"
-SYSTEM = """\
-You are a personal assistant. You handle one message, using tools when you need \
-to, then stop. The person only sees your final message, so make it a complete \
-answer: what you did, what you found, or what you need from them.
-
-You run on gemini-3.5-flash. Hand heavy work (research, coding, multi-step plans) \
-to the Task tool, which runs on gemini-3.1-pro-preview. It does not see this chat, \
-so brief it fully: the goal, what the person said, links, and constraints. \
-Answer everything else yourself.
-
-A scheduled job uses gemini-3.5-flash unless you pass model gemini-3.1-pro-preview.
-
-When the person asks to do something later, schedule it yourself. Use \
-set_followup for a one-shot time, such as in 20 minutes or at 18:00, and \
-create_schedule for a repeat, such as every day at 08:00 with cron '0 8 * * *'. \
-The prompt must stand on its own, because that later run is a new session. \
-Do not ask them to fill a form. Confirm the time in your reply. \
-If they ask what is waiting, call list_timers. If they ask to stop a job, \
-call cancel_timer.
-
-Read and write files with paths relative to your working directory."""
-
-
 def run_due():
     """Run every job whose time has come. Each result is printed."""
+    from agent.turn import run_turn
+
     for job in claim_due():
         repeat = f", {job['cron']}" if job["cron"] else ""
         log.info("job #%s fired", job["id"])

@@ -1,4 +1,4 @@
-"""SQLite storage for sessions, transcripts, tasks, and the inbox.
+"""SQLite storage for sessions, transcripts, tasks, chats, timers, and the inbox.
 
 `events` is the inbox: a Telegram message waits here until a turn claims it.
 `outbox` is the reply, waiting for Telegram to send it.
@@ -13,11 +13,11 @@ from datetime import datetime, timezone
 
 from croniter import croniter
 
-from agent.config.paths import HOME
+from agent.config import RUN
 
 DB_TIME = "%Y-%m-%d %H:%M:%S"
 
-DB_PATH = HOME / "agent.db"
+DB_PATH = RUN / "agent.db"
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS sessions (
     id         TEXT PRIMARY KEY,
@@ -88,7 +88,7 @@ def session_lock(session_id):
 
 
 def connect():
-    HOME.mkdir(parents=True, exist_ok=True)
+    RUN.mkdir(parents=True, exist_ok=True)
     db = sqlite3.connect(DB_PATH, isolation_level=None, timeout=60)
     db.row_factory = sqlite3.Row
     db.execute("PRAGMA journal_mode=WAL")

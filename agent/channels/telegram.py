@@ -3,7 +3,7 @@
 A message becomes a row in `events` (source 'telegram').
 The reply is a row in `outbox` (channel 'telegram'), and this process sends it.
 
-    python agent/__main__.py --telegram
+    python -m agent --telegram
 
 The bot token and the one chat allowed to talk to it live in .env:
 TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID. The first chat to message the bot
@@ -21,12 +21,11 @@ from datetime import datetime
 from pathlib import Path
 
 import truststore
-from dotenv import load_dotenv
 
 truststore.inject_into_ssl()
 
-from agent.config.paths import HOME, ROOT, WORK
-from agent.db.store import (
+from agent.config import ROOT, RUN, WORK, load_env
+from agent.db import (
     add_event,
     add_outbox,
     channel_busy,
@@ -38,15 +37,15 @@ from agent.db.store import (
     pending_outbox,
     recover_events,
 )
-from agent.schedule.jobs import run_turn
+from agent.turn import run_turn
 from agent.utils.logger import get_logger
 
 log = get_logger("telegram")
-load_dotenv(ROOT / ".env")
+load_env()
 
 TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN") or ""
 API = f"https://api.telegram.org/bot{TOKEN}"
-OFFSET_FILE = HOME / "telegram-offset"
+OFFSET_FILE = RUN / "telegram-offset"
 UPLOADS = WORK / "uploads"
 MAX_DOWNLOAD = 20 * 1024 * 1024
 
@@ -114,7 +113,7 @@ def save_file(message):
 
 def receive():
     """Long-poll Telegram and insert each allowed message into events."""
-    HOME.mkdir(parents=True, exist_ok=True)
+    RUN.mkdir(parents=True, exist_ok=True)
     offset = int(OFFSET_FILE.read_text()) if OFFSET_FILE.exists() else 0
     while True:
         try:

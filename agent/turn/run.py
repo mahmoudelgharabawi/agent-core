@@ -1,26 +1,35 @@
-"""One turn: load the conversation, run the agent, save, and return the reply."""
+"""One conversation with the model.
+
+`run_turn` is the entry used by the CLI, the chat site, Telegram, and timers.
+`Turn` loads history, builds the LangChain agent, runs until the model answers
+in text, then saves the session.
+"""
 
 import json
 import secrets
 
-from langchain_core.messages import AIMessage, SystemMessage, ToolMessage, message_to_dict
-
-from agent.db import store
-from agent.db.store import append_transcript, load_messages, save_messages
-from agent.model import gemini as llm
-from agent.tools import MCP_TOOLS, NORMAL_TOOLS, SPECS
-from agent.tools.access import (
-    build_system,
-    classify_bash,
-    is_secret,
-    kill_proc,
-    resolve,
-    task_prompt,
+from langchain.agents import create_agent
+from langchain.agents.middleware import ModelCallLimitMiddleware
+from langchain_core.messages import (
+    AIMessage,
+    SystemMessage,
+    ToolMessage,
+    message_to_dict,
 )
-from agent.turn.build import build
+from langchain_core.tools import StructuredTool
+from pydantic import Field, create_model
+
+from agent import db, llm
+from agent.config import prepare
+from agent.prompts import DEFAULT_TOOLS, assistant_prompt, build_system, task_prompt
+from agent.tools import LANGCHAIN_TOOLS, SPECS, TOOLS
+from agent.tools.rules import classify_bash, is_secret, kill_proc, resolve
 from agent.utils.logger import get_logger
 
 log = get_logger("agent")
+
+TYPES = {"string": str, "integer": int, "number": float}
+TOOL_OUTPUT = 12_000
 
 
 class Turn:
@@ -39,7 +48,9 @@ class Turn:
         names = [
             part.strip() for part in (job.get("tools") or "").split(",") if part.strip()
         ]
-        self.tool_names = [name for name in names if name in SPECS]
+        self.tool_names = [
+            name for name in names if name in SPECS or name in LANGCHAIN_TOOLS
+        ]
         self.system = build_system(job)
         self.messages = []
         self.session_id = None
@@ -54,7 +65,7 @@ class Turn:
     def open_session(self):
         requested = self.job.get("session_id")
         if requested:
-            messages = load_messages(requested)
+            messages = db.load_messages(requested)
             if messages is None:
                 raise RuntimeError("No conversation found for that session.")
             self.messages = messages
@@ -65,7 +76,7 @@ class Turn:
 
     def save(self):
         if self.session_id:
-            save_messages(self.session_id, self.messages, self.model)
+            db.save_messages(self.session_id, self.messages, self.model)
 
     def add_user(self, text):
         text = (text or "").strip()
@@ -73,7 +84,7 @@ class Turn:
             return
         self.messages.append({"role": "user", "content": text})
         if not self.nested:
-            append_transcript(self.session_id, "person", text)
+            db.append_transcript(self.session_id, "person", text)
 
     def permit(self, name, args):
         path = ""
@@ -107,17 +118,16 @@ class Turn:
             return "error: that isn't allowed. Don't try another way; tell the person."
         if decision == "ask":
             return "error: that needs the person's approval, and this chat can't ask."
-        tools = NORMAL_TOOLS if name in NORMAL_TOOLS else MCP_TOOLS
-        if name not in tools:
+        if name not in TOOLS:
             return f"error: no tool {name}"
         try:
-            return tools[name](self, args)
+            return TOOLS[name](self, args)
         except Exception as error:
             return f"error: {error}"
 
     def spawn(self, description):
         task_id = secrets.token_hex(4)
-        store.start_task(self.session_id, task_id, description)
+        db.start_task(self.session_id, task_id, description)
         tools = ",".join(name for name in self.tool_names if name != "Task")
         heavy = llm.config()["heavy"]
         child = Turn(
@@ -138,11 +148,15 @@ class Turn:
 
     def finish_task(self):
         if self.task_meta:
-            store.finish_task(self.task_meta)
+            db.finish_task(self.task_meta)
 
     def _stored(self, message):
         if isinstance(message, ToolMessage):
-            content = message.content if isinstance(message.content, str) else llm._text(message.content)
+            content = (
+                message.content
+                if isinstance(message.content, str)
+                else llm.text_of(message.content)
+            )
             return {
                 "role": "tool",
                 "content": content,
@@ -152,17 +166,19 @@ class Turn:
         if isinstance(message, AIMessage):
             calls = []
             for call in message.tool_calls or []:
-                calls.append({
-                    "id": call.get("id") or "",
-                    "type": "function",
-                    "function": {
-                        "name": call.get("name"),
-                        "arguments": json.dumps(call.get("args") or {}),
-                    },
-                })
+                calls.append(
+                    {
+                        "id": call.get("id") or "",
+                        "type": "function",
+                        "function": {
+                            "name": call.get("name"),
+                            "arguments": json.dumps(call.get("args") or {}),
+                        },
+                    }
+                )
             stored = {
                 "role": "assistant",
-                "content": llm._text(message.content),
+                "content": llm.text_of(message.content),
                 "_lc": message_to_dict(message),
             }
             if calls:
@@ -170,7 +186,7 @@ class Turn:
             return stored
         return {
             "role": "user",
-            "content": llm._text(message.content),
+            "content": llm.text_of(message.content),
             "_lc": message_to_dict(message),
         }
 
@@ -197,9 +213,94 @@ class Turn:
         reply = ""
         for message in reversed(result["messages"]):
             if isinstance(message, AIMessage):
-                reply = llm._text(message.content).strip()
+                reply = llm.text_of(message.content).strip()
                 break
         reply = reply or "I don't have anything to add."
         if not self.nested:
-            append_transcript(self.session_id, "agent", reply)
+            db.append_transcript(self.session_id, "agent", reply)
         return reply
+
+
+def _args_model(name):
+    _description, properties, required = SPECS[name]
+    fields = {}
+    for key, spec in properties.items():
+        kind = TYPES.get(spec.get("type"), str)
+        text = spec.get("description") or ""
+        if key in required:
+            fields[key] = (kind, Field(description=text))
+        else:
+            fields[key] = (kind | None, Field(default=None, description=text))
+    return create_model(f"{name}Args", **fields)
+
+
+def _tools(turn):
+    tools = []
+    for name in turn.tool_names:
+        if name in LANGCHAIN_TOOLS:
+            tools.append(LANGCHAIN_TOOLS[name])
+            continue
+        if name not in SPECS:
+            continue
+
+        def run(_name=name, **kwargs):
+            args = {key: value for key, value in kwargs.items() if value is not None}
+            return str(turn.execute({"name": _name, "arguments": args}))[:TOOL_OUTPUT]
+
+        tools.append(
+            StructuredTool.from_function(
+                func=run,
+                name=name,
+                description=SPECS[name][0],
+                args_schema=_args_model(name),
+            )
+        )
+    return tools
+
+
+def build(turn):
+    """The agent for this turn. The first model is the light one; middleware can replace it."""
+    cfg = llm.config()
+    if not cfg["api_key"]:
+        raise RuntimeError("No LLM_API_KEY. Put a Gemini API key in .env.")
+    model = llm.client(cfg["fast"], cfg["api_key"])
+    return create_agent(
+        model=model,
+        # tools=_tools(turn),
+        tools=LANGCHAIN_TOOLS.values(),
+        system_prompt=turn.system or None,
+        middleware=[
+            llm.ModelChoice(turn),
+            llm.ToolLog(),
+            ModelCallLimitMiddleware(run_limit=30, exit_behavior="end"),
+        ],
+    )
+
+
+def run_turn(prompt, model=None, session_id=None, outcome=None):
+    """One turn, the same way a typed message runs.
+
+    `session_id` continues an existing conversation. `outcome` receives the
+    session id when the caller needs it.
+    """
+    prepare()
+    turn = Turn(
+        {
+            "model": model,
+            "tools": DEFAULT_TOOLS,
+            "system": assistant_prompt(),
+            "session_id": session_id,
+        }
+    )
+    try:
+        reply = turn.run(prompt)
+    except RuntimeError as error:
+        if outcome is not None:
+            outcome["session_id"] = turn.session_id
+            outcome["is_error"] = True
+            outcome["result"] = str(error)
+        raise
+    if outcome is not None:
+        outcome["session_id"] = turn.session_id
+        outcome["result"] = reply
+    return reply

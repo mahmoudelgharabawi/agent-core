@@ -1,80 +1,77 @@
-"""Normal tools. They work on this machine: files, shell, skills, and the heavy task.
-
-They read and write `work/`. The web and the schedule are MCP tools.
-"""
+"""File, shell, skill, and Task tools. They work in `work/`."""
 
 import os
 import re
 import subprocess
 
-from agent.config.paths import WORK, tool_env
-from agent.tools.access import (
+from agent.config import WORK, tool_env
+from agent.prompts import skill_text
+from agent.tools.rules import (
     BASH_TIMEOUT,
     is_secret,
     kill_proc,
     resolve,
-    skill_text,
     skipped,
     write_allowed,
 )
 
 SPECS = {
-    "Bash": (
-        "Run a shell command in the workspace. One command per call. "
-        "Use with-secrets NAME -- command to pass one saved key.",
-        {
-            "command": {"type": "string"},
-            "description": {
-                "type": "string",
-                "description": "What this is for, in a few words.",
-            },
-        },
-        ["command"],
-    ),
-    "Read": (
-        "Read a text file. Paths are relative to the workspace unless absolute.",
-        {
-            "file_path": {"type": "string"},
-            "offset": {"type": "integer"},
-            "limit": {"type": "integer"},
-        },
-        ["file_path"],
-    ),
-    "Write": (
-        "Create or overwrite a file in the workspace or your home.",
-        {"file_path": {"type": "string"}, "content": {"type": "string"}},
-        ["file_path", "content"],
-    ),
-    "Edit": (
-        "Replace one exact occurrence of old_string with new_string. Read the file first and copy the text exactly.",
-        {
-            "file_path": {"type": "string"},
-            "old_string": {"type": "string"},
-            "new_string": {"type": "string"},
-        },
-        ["file_path", "old_string", "new_string"],
-    ),
-    "Grep": (
-        "Search files for a regular expression. Returns matching lines.",
-        {"pattern": {"type": "string"}, "path": {"type": "string"}},
-        ["pattern"],
-    ),
-    "Glob": (
-        "List files matching a glob, relative to the workspace.",
-        {"pattern": {"type": "string"}, "path": {"type": "string"}},
-        ["pattern"],
-    ),
-    "Skill": (
-        "Open a skill and return its instructions.",
-        {"name": {"type": "string"}},
-        ["name"],
-    ),
-    "Task": (
-        "Hand a self-contained brief to the heavy model. It does not see this chat. "
-        "Use it for research, coding, and multi-step work.",
-        {"prompt": {"type": "string"}, "description": {"type": "string"}},
-        ["prompt", "description"],
-    ),
+    # "Bash": (
+    #     "Run a shell command in the workspace. One command per call. "
+    #     "Use with-secrets NAME -- command to pass one saved key.",
+    #     {
+    #         "command": {"type": "string"},
+    #         "description": {
+    #             "type": "string",
+    #             "description": "What this is for, in a few words.",
+    #         },
+    #     },
+    #     ["command"],
+    # ),
+    # "Read": (
+    #     "Read a text file. Paths are relative to the workspace unless absolute.",
+    #     {
+    #         "file_path": {"type": "string"},
+    #         "offset": {"type": "integer"},
+    #         "limit": {"type": "integer"},
+    #     },
+    #     ["file_path"],
+    # ),
+    # "Write": (
+    #     "Create or overwrite a file in the workspace or your home.",
+    #     {"file_path": {"type": "string"}, "content": {"type": "string"}},
+    #     ["file_path", "content"],
+    # ),
+    # "Edit": (
+    #     "Replace one exact occurrence of old_string with new_string. Read the file first and copy the text exactly.",
+    #     {
+    #         "file_path": {"type": "string"},
+    #         "old_string": {"type": "string"},
+    #         "new_string": {"type": "string"},
+    #     },
+    #     ["file_path", "old_string", "new_string"],
+    # ),
+    # "Grep": (
+    #     "Search files for a regular expression. Returns matching lines.",
+    #     {"pattern": {"type": "string"}, "path": {"type": "string"}},
+    #     ["pattern"],
+    # ),
+    # "Glob": (
+    #     "List files matching a glob, relative to the workspace.",
+    #     {"pattern": {"type": "string"}, "path": {"type": "string"}},
+    #     ["pattern"],
+    # ),
+    # "Skill": (
+    #     "Open a skill and return its instructions.",
+    #     {"name": {"type": "string"}},
+    #     ["name"],
+    # ),
+    # "Task": (
+    #     "Hand a self-contained brief to the heavy model. It does not see this chat. "
+    #     "Use it for research, coding, and multi-step work.",
+    #     {"prompt": {"type": "string"}, "description": {"type": "string"}},
+    #     ["prompt", "description"],
+    # ),
 }
 
 
@@ -243,13 +240,13 @@ def tool_task(turn, args):
     return text or child.error or "error: the task didn't finish"
 
 
-NORMAL_TOOLS = {
-    "Bash": tool_bash,
-    "Read": tool_read,
-    "Write": tool_write,
-    "Edit": tool_edit,
-    "Grep": tool_grep,
-    "Glob": tool_glob,
-    "Skill": tool_skill,
-    "Task": tool_task,
+TOOLS = {
+    # "Bash": tool_bash,
+    # "Read": tool_read,
+    # "Write": tool_write,
+    # "Edit": tool_edit,
+    # "Grep": tool_grep,
+    # "Glob": tool_glob,
+    # "Skill": tool_skill,
+    # "Task": tool_task,
 }

@@ -1,1 +1,1 @@
-"""Channels that put messages in the inbox and send replies from the outbox."""
+"""Places a message can arrive from, such as Telegram."""
