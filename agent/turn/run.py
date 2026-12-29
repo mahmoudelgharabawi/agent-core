@@ -24,6 +24,7 @@ from agent.config import prepare
 from agent.prompts import DEFAULT_TOOLS, assistant_prompt, build_system, task_prompt
 from agent.tools import LANGCHAIN_TOOLS, SPECS, TOOLS
 from agent.tools.rules import classify_bash, is_secret, kill_proc, resolve
+from agent.turn.reply import AgentReply
 from agent.utils.logger import get_logger
 
 log = get_logger("agent")
@@ -55,6 +56,7 @@ class Turn:
         self.messages = []
         self.session_id = None
         self.task_meta = None
+        self.reply = None
 
     def kill(self):
         for kid in self.kids:
@@ -191,7 +193,7 @@ class Turn:
         }
 
     def run(self, prompt):
-        """Run the agent until it answers in text. Returns the reply."""
+        """Run the agent until it answers. Returns the reply text."""
         self.open_session()
         log.info("session %s model %s", self.session_id, llm.resolve(self.model))
         self.add_user(prompt)
@@ -209,13 +211,11 @@ class Turn:
             for message in result["messages"]
             if not isinstance(message, SystemMessage)
         ]
+        self.reply = result["structured_response"]
+        if not isinstance(self.reply, AgentReply):
+            self.reply = AgentReply.model_validate(self.reply)
+        reply = self.reply.answer.strip() or "I don't have anything to add."
         self.save()
-        reply = ""
-        for message in reversed(result["messages"]):
-            if isinstance(message, AIMessage):
-                reply = llm.text_of(message.content).strip()
-                break
-        reply = reply or "I don't have anything to add."
         if not self.nested:
             db.append_transcript(self.session_id, "agent", reply)
         return reply
@@ -269,6 +269,7 @@ def build(turn):
         # tools=_tools(turn),
         tools=LANGCHAIN_TOOLS.values(),
         system_prompt=turn.system or None,
+        response_format=AgentReply,
         middleware=[
             llm.ModelChoice(turn),
             llm.ToolLog(),
@@ -303,4 +304,5 @@ def run_turn(prompt, model=None, session_id=None, outcome=None):
     if outcome is not None:
         outcome["session_id"] = turn.session_id
         outcome["result"] = reply
+        outcome["reply"] = turn.reply
     return reply

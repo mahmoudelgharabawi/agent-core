@@ -245,5 +245,6 @@ class ToolLog(AgentMiddleware):
             or args.get("file_path")
             or ""
         )
-        log.info("%s %s", call["name"], str(detail)[:80])
+        if call["name"] != "AgentReply":
+            log.info("%s %s", call["name"], str(detail)[:80])
         return handler(request)

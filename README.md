@@ -11,8 +11,8 @@ Everyday turns use `gemini-3.5-flash`. Heavy work uses `gemini-3.1-pro-preview`.
 1. `run_turn` in `agent/turn/run.py` opens or continues a session.
 2. The system text comes from `prompts/assistant.md` and `prompts/instructions.md`. A Task uses `prompts/task.md`.
 3. LangChain's `create_agent` calls Gemini. `ModelChoice` in `agent/llm/gemini.py` picks the light, heavy, or backup model.
-4. If the model asks for a tool, `agent/tools/` runs it and the result goes back. That repeats until the model answers in text, or it hits 30 rounds.
-5. The answer is saved in `run/agent.db`. The turn ends.
+4. If the model asks for a tool, `agent/tools/` runs it and the result goes back. That repeats until the model returns the structured reply, or it hits 30 rounds.
+5. The structured reply is an `AgentReply` in `agent/turn/reply.py`: `answer`, `sources`, and `tools_used`. The chat prints `answer`. The answer is saved in `run/agent.db`. The turn ends.
 
 A turn does not stay in memory between jobs. Each scheduled job is a new session, so the prompt has to say the whole task. Anything worth keeping goes in a file under `work/`.
 
@@ -21,6 +21,7 @@ A turn does not stay in memory between jobs. Each scheduled job is a new session
 | You want to… | Open this |
 |---|---|
 | Change how a conversation runs | `agent/turn/run.py` |
+| Change the structured reply fields | `agent/turn/reply.py` |
 | Add or edit a file or shell tool | `agent/tools/files.py` |
 | Add or edit a web tool | `agent/tools/web.py` |
 | Add or edit a timer tool | `agent/tools/timers.py` |
